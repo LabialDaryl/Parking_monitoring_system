@@ -1,0 +1,10 @@
+{
+  "name": "smart-parking-monitor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Online dashboard and serverless telemetry API for ESP32 Smart Parking Monitoring System",
+  "engines": {
+    "node": ">=18.x"
+  }
+}
