@@ -27,7 +27,7 @@
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; }
-    body { background: radial-gradient(120% 90% at 50% 30%, #26303b 0%, var(--night) 60%); color: var(--text);
+    body { background: radial-gradient(120% 90% at 50% 35%, #232a33 0%, #161b21 65%); color: var(--text);
       font-family: var(--font); overflow: hidden; -webkit-font-smoothing: antialiased; }
     a { color: inherit; }
     button { font: inherit; color: inherit; }
@@ -43,14 +43,17 @@
     .world { width: 0; height: 0; transform-style: preserve-3d; }
     .world.smooth { transition: transform 0.9s cubic-bezier(.2,.7,.2,1); }
     .world div, .world button { position: absolute; transform-style: preserve-3d; }
-    .lot { width: 1000px; height: 620px; left: 0; top: 0;
+    .lot { width: 1000px; height: 700px; left: 0; top: 0; border-radius: 70px 70px 6px 6px;
       background:
-        radial-gradient(60% 45% at 50% 22%, rgba(255,240,200,.06), transparent 70%),
-        radial-gradient(60% 45% at 50% 82%, rgba(255,240,200,.05), transparent 70%),
-        repeating-linear-gradient(37deg, rgba(255,255,255,.012) 0 2px, transparent 2px 5px),
+        radial-gradient(70% 40% at 50% 100%, rgba(255,214,150,.07), transparent 70%),
+        repeating-linear-gradient(37deg, rgba(255,255,255,.014) 0 2px, transparent 2px 5px),
+        repeating-linear-gradient(-53deg, rgba(0,0,0,.05) 0 1px, transparent 1px 4px),
         var(--asphalt);
-      box-shadow: 0 0 0 10px #3b4249, 0 0 0 12px #262b31, 0 40px 120px rgba(0,0,0,.55); border-radius: 4px; }
-    .curb { background: #59616a; }
+      box-shadow: 0 0 0 8px #cfcac0, 0 0 0 10px #8d8a84, 0 50px 140px rgba(0,0,0,.6); }
+    .front-kerb { height: 12px; background: linear-gradient(#efebe2, #c9c4b9); }
+    .light-pool { border-radius: 50%; pointer-events: none;
+      background: radial-gradient(closest-side, rgba(255,205,135,.22), rgba(255,205,135,.08) 55%, transparent); }
+    .light-pool.warm { background: radial-gradient(closest-side, rgba(255,200,120,.26), rgba(255,200,120,.08) 60%, transparent); }
 
     /* faces of a box */
     .face { backface-visibility: visible; }
@@ -59,37 +62,61 @@
     .f-n     { background: linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,.42)), var(--c); }
     .f-e     { background: linear-gradient(rgba(0,0,0,.32), rgba(0,0,0,.32)), var(--c); }
     .f-w     { background: linear-gradient(rgba(0,0,0,.26), rgba(0,0,0,.26)), var(--c); }
+    .lantern.face { background: radial-gradient(circle, #fff6dc, #ffcf7a 70%); box-shadow: 0 0 26px 10px rgba(255,200,110,.55); }
+    .hedge.f-top { background: var(--c); }
 
-    /* lane markings */
-    .lane-dash { height: 4px; background: repeating-linear-gradient(90deg, var(--paint) 0 34px, transparent 34px 64px); opacity: .7; }
-    .paint { color: var(--paint); font-weight: 700; letter-spacing: .02em; white-space: nowrap; opacity: .85; pointer-events: none; }
-    .arrow { width: 0; height: 0; border-top: 13px solid transparent; border-bottom: 13px solid transparent;
-      border-left: 26px solid var(--paint); opacity: .55; }
+    /* plants: crossed planes with an SVG sprite */
+    .plant-plane { background: center bottom / contain no-repeat; backface-visibility: visible; pointer-events: none; }
+
+    /* road markings */
+    .lane-dash { height: 5px; background: repeating-linear-gradient(90deg, var(--paint) 0 30px, transparent 30px 58px); opacity: .85; }
+    .paint { color: var(--paint); font-weight: 700; letter-spacing: .02em; white-space: nowrap; opacity: .9; pointer-events: none; }
+    .paint.big { font-size: 46px; font-weight: 800; font-style: italic; letter-spacing: .01em; }
+    .paint-arrow { background: var(--paint); opacity: .9; pointer-events: none; }
+    .paint-arrow.up { clip-path: polygon(50% 0, 100% 38%, 66% 38%, 66% 100%, 34% 100%, 34% 38%, 0 38%); }
+    .paint-arrow.down { clip-path: polygon(34% 0, 66% 0, 66% 62%, 100% 62%, 50% 100%, 0 62%, 34% 62%); }
 
     /* bays */
     .bay { border: 0; background: transparent; cursor: pointer; padding: 0; }
-    .bay .lines { position: absolute; inset: 0; border: 5px solid var(--paint); border-bottom: 0; opacity: .82; pointer-events: none; }
-    .bay .tint { position: absolute; inset: 5px 5px 0 5px; background: rgba(47,191,113,.10); transition: background .5s; pointer-events: none; }
-    .bay.taken .tint { background: rgba(229,72,61,.10); }
-    .bay.fault .tint { background: repeating-linear-gradient(45deg, rgba(247,198,0,.22) 0 12px, transparent 12px 24px); }
+    .bay .lines { position: absolute; inset: 0; border: 5px solid var(--paint); opacity: .95; pointer-events: none; }
+    .bay .tint { position: absolute; inset: 5px; background: #1f6a46; transition: background .5s; pointer-events: none; }
+    .bay.taken .tint { background: #6b2724; }
+    .bay.fault .tint { background: repeating-linear-gradient(45deg, rgba(247,198,0,.5) 0 12px, #3d3a2a 12px 24px); }
+    .bay .glow { position: absolute; left: 10%; right: 10%; top: 0; height: 60px; pointer-events: none;
+      background: radial-gradient(60% 100% at 50% 0, rgba(80,255,140,.28), transparent); }
+    .bay.taken .glow { background: radial-gradient(60% 100% at 50% 0, rgba(255,80,70,.26), transparent); }
     .bay.selected .lines { border-color: var(--sign-yellow); opacity: 1; }
     .bay:hover .lines { opacity: 1; }
-    .bay .num { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 46px; line-height: 1; }
-    .bay .word { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 16px; }
-    .bay.taken .num { opacity: .35; }
-    .bay.front .lines { border-bottom: 5px solid var(--paint); border-top: 0; }
-    .bay.front .tint { inset: 0 5px 5px 5px; }
-    .bay.front .num { bottom: auto; top: 34px; }
-    .bay.front .word { bottom: auto; top: 12px; }
+    .bay .num { position: absolute; left: 0; right: 0; bottom: 62px; text-align: center; font-size: 54px; font-weight: 800; line-height: 1; }
+    .bay .word { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 20px; font-weight: 800; }
+    .bay.taken .num { opacity: .4; }
+    .bay.front .glow { top: auto; bottom: 0; background: radial-gradient(60% 100% at 50% 100%, rgba(80,255,140,.28), transparent); }
+    .bay.front.taken .glow { background: radial-gradient(60% 100% at 50% 100%, rgba(255,80,70,.26), transparent); }
+    .bay.front .num { bottom: auto; top: 62px; }
+    .bay.front .word { bottom: auto; top: 34px; }
     .bay:focus-visible { outline: none; }
     .bay:focus-visible .lines { border-color: var(--sign-yellow); opacity: 1; }
 
-    /* sensor post LED */
+    /* lamps */
     .led-lamp { border-radius: 50%; }
-    .lamp-go { background: var(--go); box-shadow: 0 0 14px 4px rgba(47,191,113,.65); }
-    .lamp-stop { background: var(--stop); box-shadow: 0 0 14px 4px rgba(229,72,61,.65); }
-    .lamp-wait { background: var(--led); box-shadow: 0 0 14px 4px rgba(255,178,26,.7); animation: blink 1s steps(2) infinite; }
+    .led-lamp.sensor { border-radius: 4px; }
+    .lamp-go { background: #5dff9a; box-shadow: 0 0 16px 6px rgba(60,230,120,.7); }
+    .lamp-stop { background: #ff5a4e; box-shadow: 0 0 16px 6px rgba(240,70,60,.7); }
+    .lamp-wait { background: var(--led); box-shadow: 0 0 16px 6px rgba(255,178,26,.75); animation: blink 1s steps(2) infinite; }
     @keyframes blink { 50% { opacity: .25; } }
+    .bollard-light { border-radius: 2px; background: #fff3d1; box-shadow: 0 0 16px 6px rgba(255,210,140,.6); }
+
+    /* guard house */
+    .gh-window { position: absolute; left: 18px; right: 18px; top: 12px; height: 52px; border: 3px solid #23262a;
+      background: linear-gradient(180deg, #ffe7b0, #f6b860); box-shadow: 0 0 22px 6px rgba(255,196,110,.45); }
+    .gh-window i { position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: #23262a; }
+    .upright { position: absolute; inset: 0; transform: scaleY(-1); }
+    .roof-glow { pointer-events: none; background: radial-gradient(70% 100% at 50% 0, rgba(255,205,130,.35), transparent); }
+    .gh-sign { position: absolute; left: 26px; right: 26px; bottom: 10px; height: 34px; background: #1d2024; color: #f4f2ea;
+      font-size: 13px; font-weight: 800; line-height: 14px; text-align: center; padding-top: 3px; letter-spacing: .04em; }
+    .cab-screen.side { top: 9px; bottom: 9px; width: 12px; height: auto; right: auto; }
+    .cab-screen { position: absolute; left: 7px; right: 7px; top: 10px; height: 10px; border-radius: 2px;
+      background: #7fe8ff; box-shadow: 0 0 8px 2px rgba(127,232,255,.6); }
 
     /* cars */
     /* Cars move with transform only: animating opacity on a 3D parent makes the browser flatten it. */
@@ -102,8 +129,7 @@
 
     /* gates */
     .arm { transition: transform .7s ease-in-out; }
-    .stripe { --c: transparent; }
-    .stripe.face { background: repeating-linear-gradient(0deg, #f2f2ea 0 18px, #d43a30 18px 36px); }
+    .stripe-x.face { background: repeating-linear-gradient(90deg, #f4f2ea 0 22px, #d3302a 22px 44px); }
     .beam { height: 2px; background: repeating-linear-gradient(90deg, rgba(229,72,61,.75) 0 6px, transparent 6px 12px); opacity: .55; }
 
     /* ---------- HUD ---------- */
@@ -264,9 +290,7 @@
     //  Scene geometry (world units = CSS px on the ground plane)
     // ======================================================================
     const W = 1000;
-    let D = 620;                 // set per layout in buildLot()
-    const LANE_Y0 = 250, LANE_Y1 = 400;
-    const ENT_X = 56, EXIT_X = 944;
+    let D = 700;                 // set per layout in buildLot()
     const CAR_COLORS = ["#d8d3c4", "#4a6fa5", "#9c3232", "#3e4249", "#c79f2a", "#5c806b", "#8a6db0", "#b8bec4"];
     const GATE_TEXT = { closed: "Closed", opening: "Opening", open: "Open", waiting_to_close: "Closing soon", closing: "Closing" };
 
@@ -321,40 +345,125 @@
     }
 
     // ======================================================================
-    //  Build the static lot
+    //  Plant sprites: inline SVG drawn once, shown on crossed vertical planes
     // ======================================================================
-    let bays = [];          // [{ id, el, carEl, lampEl, x, y, w, d, row }]
+    function leafSvg({ leaves, len, width, colors, flowers = 0, spread = 150, trunk = false }) {
+      let g = "";
+      for (let i = 0; i < leaves; i++) {
+        const a = -spread / 2 + (spread * i) / Math.max(1, leaves - 1) + (i % 2 ? 6 : -4);
+        const l = len * (0.78 + ((i * 37) % 23) / 100);
+        const c = colors[i % colors.length];
+        g += `<g transform='rotate(${a.toFixed(1)} 50 96)'><ellipse cx='50' cy='${(96 - l / 2).toFixed(1)}' rx='${width}' ry='${(l / 2).toFixed(1)}' fill='${c}'/>` +
+             `<line x1='50' y1='96' x2='50' y2='${(96 - l).toFixed(1)}' stroke='rgba(0,0,0,.18)' stroke-width='1'/></g>`;
+      }
+      for (let i = 0; i < flowers; i++) {
+        const x = 22 + ((i * 53) % 58), y = 30 + ((i * 29) % 42);
+        g += `<circle cx='${x}' cy='${y}' r='4.5' fill='${i % 3 ? "#d8323a" : "#f05a3c"}'/>`;
+      }
+      const t = trunk ? "<rect x='47' y='60' width='6' height='38' rx='2' fill='#6b4b2e'/>" : "";
+      return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'>${t}${g}</svg>`)}")`;
+    }
+    const PLANTS = {
+      bush:   leafSvg({ leaves: 13, len: 58, width: 11, colors: ["#2f8a3e", "#3fa04b", "#246b31", "#58b459"] }),
+      fern:   leafSvg({ leaves: 11, len: 88, width: 7, colors: ["#2c7d39", "#4aa653", "#1f5f2b"], spread: 170 }),
+      flower: leafSvg({ leaves: 11, len: 52, width: 12, colors: ["#2a7a37", "#3d944a", "#226129"], flowers: 7 }),
+      palm:   leafSvg({ leaves: 9, len: 70, width: 8, colors: ["#3c9a48", "#2c7d39", "#56b15a"], spread: 200, trunk: true })
+    };
+    const KINDS = ["bush", "fern", "flower", "bush", "palm", "fern"];
+
+    // A plant made of two crossed vertical planes, standing on (x, y) at height z.
+    function plant(parent, x, y, z, size, kind) {
+      const p = el("plant", parent, { left: px(x), top: px(y), transform: `translateZ(${z}px)` });
+      for (const turn of [0, 90]) {
+        const holder = el("", p, { transform: `rotateZ(${turn}deg)` });
+        el("plant-plane", holder, {
+          left: px(-size / 2), top: px(-size), width: px(size), height: px(size),
+          backgroundImage: PLANTS[kind], transformOrigin: "50% 100%", transform: "rotateX(-90deg)"
+        });
+      }
+      return p;
+    }
+
+    // A warm lantern street-light with its pool of light on the ground.
+    function lantern(lot, x, y, z0 = 0) {
+      el("light-pool", lot, { left: px(x - 150), top: px(y - 150), width: px(300), height: px(300) });
+      box(lot, x - 3, y - 3, z0, 6, 6, 112, "#24272b");
+      box(lot, x - 9, y - 9, z0 + 112, 18, 18, 16, "#ffd894", "lantern");
+      box(lot, x - 11, y - 11, z0 + 128, 22, 22, 4, "#1c1f22");
+    }
+
+    // A planter bed: concrete kerb, hedge on top, plants along it.
+    const FOLIAGE = "radial-gradient(circle at 30% 35%, #4fae5a 0 4px, transparent 5px) 0 0 / 13px 13px, " +
+      "radial-gradient(circle at 70% 65%, #2f8a3e 0 5px, transparent 6px) 0 0 / 17px 17px, " +
+      "radial-gradient(circle at 50% 50%, #3b9a47 0 3px, transparent 4px) 4px 6px / 11px 11px, #215c2b";
+    const HAZARD_V = "repeating-linear-gradient(0deg, #f2c200 0 14px, #18191b 14px 28px)";
+    const HAZARD_H = "repeating-linear-gradient(90deg, #f2c200 0 14px, #18191b 14px 28px)";
+    function planter(lot, x, y, w, d, { hazard = null, plants = true, seed = 0 } = {}) {
+      box(lot, x, y, 0, w, d, 10, hazard || "#d9d4c9");
+      box(lot, x + 4, y + 4, 10, w - 8, d - 8, 16, FOLIAGE, "hedge");
+      if (!plants) return;
+      const along = w >= d;
+      const n = Math.max(1, Math.floor((along ? w : d) / 46));
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n;
+        const jitter = (((i + seed) * 17) % 11) - 5;
+        const px0 = along ? x + t * w : x + d * 0 + w / 2 + jitter * 0.6;
+        const py0 = along ? y + d / 2 + jitter * 0.6 : y + t * d;
+        const kind = KINDS[(i + seed) % KINDS.length];
+        const size = kind === "palm" ? 92 : kind === "fern" ? 74 : 58 + ((i * 7 + seed) % 14);
+        plant(lot, px0, py0, 24, size, kind);
+      }
+    }
+
+    // ======================================================================
+    //  Build the lot (layout follows the number of bays)
+    // ======================================================================
+    let bays = [];          // [{ id, el, carEl, lampEl, x, y, w, d, flip }]
     let builtFor = 0;
     let gates = {};
     let ghostLayer;
+    let FY = 300;           // y where the driving area in front of the bays starts
+    let GY = 660;           // y of the gate arms: at the front edge, level with the corners
 
     function buildLot(total) {
       world.textContent = "";
       bays = [];
-      D = total > 6 ? 620 : 452;
+      const twoRows = total > 6;
+      FY = twoRows ? 560 : 300;
+      D = FY + 400;
+      GY = D - 40;
       const lot = el("lot", world, { height: px(D) });
 
-      // curbs along the outer edges, with gaps for the lane at both ends
-      box(lot, 0, 0, 0, W, 10, 8, "#59616a");
-      box(lot, 0, D - 10, 0, W, 10, 8, "#59616a");
-      box(lot, 0, 10, 0, 10, LANE_Y0 - 10, 8, "#59616a");
-      box(lot, 0, LANE_Y1, 0, 10, D - LANE_Y1 - 10, 8, "#59616a");
-      box(lot, W - 10, 10, 0, 10, LANE_Y0 - 10, 8, "#59616a");
-      box(lot, W - 10, LANE_Y1, 0, 10, D - LANE_Y1 - 10, 8, "#59616a");
+      // ---- landscaping: back and side planters, hazard kerbs by the gates ----
+      planter(lot, 0, 0, W, 46, { seed: 1 });
+      planter(lot, 0, 46, 50, GY - 116, { seed: 2 });
+      planter(lot, W - 50, 46, 50, GY - 116, { seed: 3 });
+      planter(lot, 0, GY - 70, 50, D - 12 - (GY - 70), { hazard: HAZARD_V, seed: 4 });
+      planter(lot, W - 50, GY - 70, 50, D - 12 - (GY - 70), { hazard: HAZARD_V, seed: 5 });
+      for (const [x, y] of [[24, 18], [W - 24, 18]]) plant(lot, x, y, 26, 104, "palm");
 
-      // driving lane: centre dashes, direction arrows, IN / OUT
-      el("lane-dash", lot, { left: px(140), top: px((LANE_Y0 + LANE_Y1) / 2 - 2), width: px(720) });
-      for (const ax of [260, 480, 700]) el("arrow", lot, { left: px(ax), top: px(LANE_Y1 - 52) });
-      el("paint", lot, { left: px(100), top: px(LANE_Y0 + 18), fontSize: "30px" }).textContent = "IN";
-      el("paint", lot, { left: px(840), top: px(LANE_Y0 + 18), fontSize: "30px" }).textContent = "OUT";
+      // ---- street lights ----
+      for (let y = 70; y < GY - 150; y += 170) { lantern(lot, 24, y, 26); lantern(lot, W - 24, y, 26); }
+      lantern(lot, 24, GY - 96, 26);
+      lantern(lot, W - 24, GY - 96, 26);
 
-      // bays: one row behind the lane, a second row in front when there are many
-      const topCount = total <= 6 ? total : Math.ceil(total / 2);
-      const rows = [{ count: topCount, y: 30, flip: false }, { count: total - topCount, y: LANE_Y1 + 22, flip: true }];
+      // ---- front kerb line and lane markings ----
+      el("front-kerb", lot, { left: 0, top: px(D - 12), width: px(W) });
+      // markings sit inside the lot, behind the gates at the front corners
+      el("lane-dash", lot, { left: px(70), top: px(FY + 48), width: px(300) });
+      el("lane-dash", lot, { left: px(630), top: px(FY + 48), width: px(300) });
+      el("paint-arrow up", lot, { left: px(190), top: px(GY - 238), width: px(56), height: px(96) });
+      el("paint-arrow down", lot, { left: px(W - 246), top: px(GY - 238), width: px(56), height: px(96) });
+      el("paint big", lot, { left: px(110), top: px(GY - 118) }).textContent = "ENTRANCE";
+      el("paint big", lot, { left: px(W - 250), top: px(GY - 118) }).textContent = "EXIT";
+
+      // ---- bays along the back (and a facing row when there are many) ----
+      const topCount = twoRows ? Math.ceil(total / 2) : total;
+      const rows = [{ count: topCount, y: 60, flip: false }, { count: total - topCount, y: 60 + 196 + 100, flip: true }];
       let id = 1;
       for (const row of rows) {
         if (row.count <= 0) continue;
-        const span = 720, bw = Math.min(150, Math.floor(span / row.count)), bd = 196;
+        const span = 640, bw = Math.min(150, Math.floor(span / row.count)), bd = 196;
         const x0 = (W - bw * row.count) / 2;
         for (let i = 0; i < row.count; i++, id++) {
           const x = x0 + i * bw, y = row.y;
@@ -363,33 +472,70 @@
           b.className = row.flip ? "bay front" : "bay";
           b.dataset.id = String(id);
           Object.assign(b.style, { left: px(x), top: px(y), width: px(bw), height: px(bd) });
-          b.innerHTML = `<span class="tint"></span><span class="lines"></span><span class="paint num">${id}</span><span class="paint word">Free</span>`;
+          b.innerHTML = `<span class="tint"></span><span class="lines"></span><span class="glow"></span><span class="paint num">${id}</span><span class="paint word">Free</span>`;
           lot.appendChild(b);
-          // sensor post at the back of the bay with a status lamp
-          const postY = row.flip ? bd - 18 : 8;
-          box(b, bw / 2 - 5, postY, 0, 10, 10, 30, "#7b838c");
-          const lamp = el("led-lamp lamp-go", b, { left: px(bw / 2 - 5), top: px(postY), width: px(10), height: px(10), transform: "translateZ(31px)" });
+          // sensor post at the back of the bay with a glowing status lamp
+          const postY = row.flip ? bd - 16 : -8;
+          box(b, bw / 2 - 5, postY, 0, 10, 10, 38, "#b9bec4");
+          const lamp = el("led-lamp sensor lamp-go", b, { left: px(bw / 2 - 9), top: px(postY - 4), width: px(18), height: px(18), transform: "translateZ(39px)" });
           bays.push({ id, el: b, lampEl: lamp, carEl: null, x, y, w: bw, d: bd, flip: row.flip, occupied: false });
         }
       }
 
-      // gates: post, lamp, IR beam and the striped boom arm
-      gates.entrance = buildGate(lot, ENT_X);
-      gates.exit = buildGate(lot, EXIT_X);
+      // ---- guard house on a planted island between the lanes ----
+      buildGuardHouse(lot);
+
+      // ---- barrier gates ----
+      gates.entrance = buildGate(lot, true);
+      gates.exit = buildGate(lot, false);
       ghostLayer = el("", lot, { left: 0, top: 0 });
       builtFor = total;
     }
 
-    function buildGate(lot, x) {
-      box(lot, x - 9, LANE_Y1 + 2, 0, 18, 18, 52, "#e6e2d6");                 // post
-      box(lot, x - 7, LANE_Y1 + 4, 52, 14, 14, 8, "#2a2f35");                // lamp housing
-      const lamp = el("led-lamp lamp-stop", lot, { left: px(x - 5), top: px(LANE_Y1 + 6), width: px(10), height: px(10), transform: "translateZ(61px)" });
-      el("beam", lot, { left: px(x + 16), top: px(LANE_Y0), width: px(LANE_Y1 - LANE_Y0), transformOrigin: "0 0", transform: "translateZ(14px) rotateZ(90deg)" });
-      // arm pivots at the post (bottom edge of its box) and lifts toward +z
-      const arm = el("arm", lot, { left: px(x - 4), top: px(LANE_Y0 + 4), width: px(8), height: px(LANE_Y1 - LANE_Y0 - 2),
-        transformOrigin: "50% 100%", transform: "translateZ(44px) rotateX(0deg)" });
-      box(arm, 0, 0, 0, 8, LANE_Y1 - LANE_Y0 - 2, 8, "#eee", "stripe");
-      return { arm, lamp, state: "closed" };
+    function buildGuardHouse(lot) {
+      const ix = 398, iw = 204, iy = FY + 78, id = D - 40 - (FY + 78);
+      el("light-pool warm", lot, { left: px(ix - 60), top: px(iy + id - 160), width: px(iw + 120), height: px(260) });
+      box(lot, ix, iy, 0, iw, id, 9, HAZARD_H);                               // striped kerb
+      box(lot, ix + 6, iy + 6, 9, iw - 12, id - 12, 2, "#20402a");             // planted bed
+      // building, centred on the island. A south face stands up from its top
+      // edge, so its content is drawn inside an upright (scaleY(-1)) wrapper.
+      const bw = 156, bd = 112, bh = 112;
+      const bx = ix + (iw - bw) / 2, by = iy + (id - bd) / 2 - 4;
+      const house = box(lot, bx, by, 11, bw, bd, bh, "#ece6da");
+      house.querySelector(".f-s").innerHTML =
+        '<span class="upright"><span class="gh-window"><i></i></span><span class="gh-sign">GUARD<br>HOUSE</span></span>';
+      box(lot, bx - 14, by - 12, 11 + bh, bw + 28, bd + 26, 10, "#2a2e33");     // roof slab
+      el("roof-glow", lot, { left: px(bx), top: px(by + bd + 2), width: px(bw), height: px(40) });
+      // plants and bollard lights around the house
+      const spots = [[ix + 14, iy + 22, "fern", 80], [ix + iw - 14, iy + 22, "fern", 80], [ix + iw / 2, iy + 14, "bush", 62],
+        [ix + 14, iy + id / 2, "palm", 104], [ix + iw - 14, iy + id / 2, "palm", 104],
+        [ix + 16, iy + id - 18, "flower", 66], [ix + iw - 16, iy + id - 18, "bush", 66],
+        [ix + 42, iy + id - 14, "bush", 48], [ix + iw - 42, iy + id - 14, "flower", 48]];
+      for (const [x, y, k, size] of spots) plant(lot, x, y, 11, size, k);
+      for (const [x, y] of [[bx - 12, by + bd + 14], [bx + bw + 4, by + bd + 14]]) {
+        box(lot, x, y, 11, 8, 8, 30, "#2a2e33");
+        el("bollard-light", lot, { left: px(x - 1), top: px(y - 1), width: px(10), height: px(10), transform: "translateZ(42px)" });
+      }
+    }
+
+    // Barrier: red cabinet on a hazard-striped base, striped arm across the lane.
+    function buildGate(lot, isEntrance) {
+      const cx = isEntrance ? 76 : W - 76;
+      box(lot, cx - 24, GY - 34, 0, 48, 68, 7, HAZARD_V);
+      const cab = box(lot, cx - 16, GY - 18, 7, 32, 36, 64, "#c62a24");
+      // screen on the lane-facing side (faces rotated about a vertical edge: local x = height)
+      cab.querySelector(isEntrance ? ".f-e" : ".f-w").innerHTML =
+        `<span class="cab-screen side" style="${isEntrance ? "left:42px" : "left:10px"}"></span>`;
+      cab.querySelector(".f-s").innerHTML = '<span class="upright"><span class="cab-screen"></span></span>';
+      const lamp = el("led-lamp lamp-stop", lot, { left: px(cx - 6), top: px(GY - 6), width: px(12), height: px(12), transform: "translateZ(73px)" });
+      const len = 262;
+      el("beam", lot, { left: px(isEntrance ? cx + 18 : cx - 18 - len), top: px(GY - 24), width: px(len), transform: "translateZ(12px)" });
+      const arm = el("arm", lot, {
+        left: px(isEntrance ? cx + 16 : cx - 16 - len), top: px(GY - 5), width: px(len), height: px(10),
+        transformOrigin: isEntrance ? "0% 50%" : "100% 50%", transform: "translateZ(56px) rotateY(0deg)"
+      });
+      box(arm, 0, 0, 0, len, 10, 9, "#eee", "stripe-x");
+      return { arm, lamp, isEntrance, state: "closed" };
     }
 
     // ======================================================================
@@ -401,13 +547,14 @@
     function setGate(g, state, allowed) {
       g.state = state;
       const up = state === "open" || state === "opening" || state === "waiting_to_close";
-      g.arm.style.transform = `translateZ(44px) rotateX(${up ? -84 : 0}deg)`;
+      const lift = up ? (g.isEntrance ? -84 : 84) : 0;
+      g.arm.style.transform = `translateZ(56px) rotateY(${lift}deg)`;
       g.lamp.className = `led-lamp ${state === "waiting_to_close" ? "lamp-wait" : allowed ? "lamp-go" : "lamp-stop"}`;
     }
 
     function placeCar(bay, animate) {
-      const cw = Math.round(bay.w * 0.5), cd = 132;
-      const y = bay.flip ? bay.d - 34 - cd : 34;   // front-row cars park reversed, nose to the lane
+      const cw = Math.round(Math.min(bay.w * 0.52, 78)), cd = 132;
+      const y = bay.flip ? bay.d - 30 - cd : 30;   // front-row cars park reversed, nose to the aisle
       bay.carEl = car(bay.el, (bay.w - cw) / 2, y, cw, cd, CAR_COLORS[(bay.id - 1) % CAR_COLORS.length], animate && !reduceMotion ? "arrive" : "");
       bay.carEl.style.setProperty("--from", bay.flip ? "-240px" : "240px");
       bay.carEl.addEventListener("animationend", (e) => e.currentTarget.classList.remove("arrive"), { once: true });
@@ -422,12 +569,13 @@
       setTimeout(() => c.remove(), 950);
     }
 
+    // Admitted cars not yet parked: amber outlines driving up the entrance lane.
     function renderGhosts(n) {
       ghostLayer.textContent = "";
-      for (let i = 0; i < Math.min(n, 4); i++) {
-        // cars on the lane drive along +x: rotate a car (nose -y) by 90deg
-        const holder = el("ghost", ghostLayer, { left: px(150 + i * 150), top: px((LANE_Y0 + LANE_Y1) / 2 - 66), width: px(70), height: px(132), transform: "rotateZ(90deg)" });
-        car(holder, 0, 0, 70, 132, "rgba(255,178,26,.32)");
+      const spots = [[292, GY - 300], [296, FY - 28], [112, FY - 28]];
+      for (let i = 0; i < Math.min(n, spots.length); i++) {
+        const holder = el("ghost", ghostLayer, { left: px(spots[i][0]), top: px(spots[i][1]), width: px(72), height: px(132) });
+        car(holder, 0, 0, 72, 132, "rgba(255,178,26,.32)");
       }
     }
 
@@ -472,6 +620,7 @@
         buildLot(d.total);
         animate = false;
         selectBay(selected);
+        computeFit();
         if (currentView) { Object.assign(cam, view(currentView)); applyCamera(false); }
       }
       const faults = d.faults || [];
@@ -516,18 +665,18 @@
     //  Camera: drag to orbit, wheel / pinch to zoom, shift-drag to pan
     // ======================================================================
     const view = (name) => ({
-      overview: { yaw: portrait() ? -72 : -18, pitch: portrait() ? 50 : 56, zoom: 1, fx: 500, fy: D / 2 },
-      top:      { yaw: portrait() ? -90 : 0, pitch: 0, zoom: 1, fx: 500, fy: D / 2 },
-      entrance: { yaw: 58,  pitch: 62, zoom: 1.9, fx: 150, fy: 325 },
-      exit:     { yaw: -58, pitch: 62, zoom: 1.9, fx: 850, fy: 325 }
+      overview: { yaw: 0, pitch: portrait() ? 44 : 48, zoom: 1, fx: 500, fy: D / 2 + 10 },
+      top:      { yaw: 0, pitch: 0, zoom: 1, fx: 500, fy: D / 2 },
+      entrance: { yaw: 30, pitch: 60, zoom: 1.7, fx: 230, fy: GY - 90 },
+      exit:     { yaw: -30, pitch: 60, zoom: 1.7, fx: 770, fy: GY - 90 }
     })[name];
-    const cam = { yaw: -18, pitch: 56, zoom: 1, fx: 500, fy: 226 };
+    const cam = { yaw: 0, pitch: 48, zoom: 1, fx: 500, fy: 360 };
     let currentView = "overview";
     let fit = 1;
     const portrait = () => innerHeight > innerWidth * 1.2;
     function computeFit() {
       const vw = innerWidth, vh = innerHeight;
-      fit = portrait() ? Math.min(vw / 640, vh / 1180) : Math.min(vw / 1180, vh / 860);
+      fit = portrait() ? Math.min(vw / 1120, vh / 1250) : Math.min(vw / 1240, vh / (D + 260));
     }
     function applyCamera(smooth) {
       world.classList.toggle("smooth", Boolean(smooth) && !reduceMotion);
