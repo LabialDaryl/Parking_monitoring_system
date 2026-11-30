@@ -7,3 +7,8 @@ Thumbs.db
 .env
 .ino
 .env.local
+
+.vercel
+.env.*
+!.env.example
+SmartParkingMonitor/secrets.h
