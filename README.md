@@ -1,134 +1,130 @@
-# ESP32 Smart Parking Monitoring System (Vercel Cloud Edition)
+# ESP32 Smart Parking Monitor
 
-Production-ready Arduino-framework firmware for an **ESP32 DevKit** smart parking monitoring system paired with a **Vercel-hosted online web dashboard** (deployed via GitHub) so the live parking status is accessible from **any internet connection**.
+An ESP32 controller for a small car park (4 slots by default) with automatic entrance and exit boom gates, a 16x2 LCD, and a live web dashboard hosted on Vercel that anyone can open from a phone.
+
+[![CI](https://github.com/LabialDaryl/Parking_monitoring_system/actions/workflows/ci.yml/badge.svg)](https://github.com/LabialDaryl/Parking_monitoring_system/actions/workflows/ci.yml)
+
+**What it does**
+
+- Detects each slot with an IR sensor and never admits more cars than there are free spaces, even when two cars arrive back to back. Each admitted car "reserves" a space until it parks.
+- Opens the entrance only when a space is available, opens the exit for anyone, and never closes a gate while its sensor sees a vehicle.
+- Counts real entries (a slot actually filled) and real exits (a vehicle actually passed). Counters survive reboots and reset daily at midnight, Asia/Manila time.
+- Keeps working with no Wi-Fi or internet. The cloud link is an add-on, not a dependency.
+- Shows availability, slots, gates, today's statistics, an arrivals chart, recent activity and device health on the dashboard.
+- Includes an interactive **3D lot view** (`/3d.html`): bays, parked cars, cars on their way in, and barrier arms that lift when the real gates open. You can rotate, zoom, and select a bay for details. Try it without hardware at `/3d.html?demo=1` (add `&slots=8` for a two-row lot).
 
 ---
 
-## 1. System Architecture
+## 1. Architecture
 
 ```text
-[IR Sensors + Servos + 16x2 LCD]
-        │  (Core 1: real-time 15 ms servo stepping, debounced IR, LCD)
+ IR sensors, servos, LCD
+        │   Core 1: gates, sensors, occupancy, LCD (never waits on the network)
         ▼
-  [ESP32 DevKit (Wi-Fi STA)]
-        │  (Core 0: non-blocking HTTPS POST every 3 s + instant on change)
+  ESP32 (Wi-Fi) ── Core 0 task: HTTPS POST, verified TLS, kept-alive connection
+        │            • immediately on any change (coalesced to 1 s)
+        │            • heartbeat every 60 s
         ▼
-  https://<your-app>.vercel.app/api/telemetry  ──►  [Upstash Redis / Vercel KV]
-                                                            │
-  [Any Browser Worldwide] ──► https://<your-app>.vercel.app/api/status
+  POST /api/telemetry ──► Upstash Redis (latest state, last 500 events, 90 days of daily stats)
+                                  ▲
+  Browser ── GET /api/status (cached 5 s at Vercel's edge), /api/history, /api/events
 ```
 
-- **Why no ESP32 Access Point / local WebServer?** Instead of hosting a local page at `192.168.x.x`, the ESP32 connects to your Wi-Fi router with internet access and pushes JSON updates to Vercel over HTTPS.
-- **Why Core 0 FreeRTOS task?** TLS handshakes (`WiFiClientSecure`) take ~300–900 ms. Pinning HTTPS uploads to Core 0 ensures Core 1's IR debouncing, smooth SG90 servo motion, and LCD updates never stutter.
+Details and design decisions: [docs/DESIGN.md](docs/DESIGN.md). API reference: [docs/API.md](docs/API.md).
 
----
+## 2. Repository layout
 
-## 2. Repository Files
+| Path | Contents |
+| --- | --- |
+| `SmartParkingMonitor/` | Firmware (Arduino IDE sketch folder and PlatformIO `src_dir`) |
+| `SmartParkingMonitor/config.h` | Pins, timings, lot size, feature switches. **No secrets.** |
+| `SmartParkingMonitor/secrets.example.h` | Template for your Wi-Fi and cloud credentials |
+| `api/` | Vercel serverless functions: `telemetry`, `status`, `events`, `history`, `health` |
+| `lib/` | Shared API code: validation, storage, HTTP helpers |
+| `public/` | Dashboard (`index.html`) and 3D lot view (`3d.html`); static pages, no build step |
+| `test/api/` | API tests (`npm test`) |
+| `test/firmware/` | Firmware logic tests that run on your PC (`pio test -e native`) |
+| `docs/` | Design, API reference, bench test checklist |
 
-- [SmartParkingMonitor/SmartParkingMonitor.ino](SmartParkingMonitor/SmartParkingMonitor.ino) — ESP32 firmware.
-- [public/index.html](public/index.html) — Online responsive dashboard served by Vercel at `/`.
-- [api/telemetry.js](api/telemetry.js) — Authenticated `POST /api/telemetry` serverless endpoint for ESP32 pushes.
-- [api/status.js](api/status.js) — `GET /api/status` serverless endpoint polled by the dashboard.
-- [lib/store.js](lib/store.js) — Upstash Redis / Vercel KV REST persistence helper (with automatic in-memory fallback for quick testing).
-- [vercel.json](vercel.json) & [package.json](package.json) — Vercel deployment configuration (zero external npm dependencies).
-- [platformio.ini](platformio.ini) — Optional PlatformIO build configuration.
+## 3. Setup
 
----
+### 3.1 Deploy the dashboard and API (Vercel)
 
-## 3. GitHub & Vercel Deployment Guide
+1. Push this repository to GitHub, then on [vercel.com](https://vercel.com): **Add New → Project →** import it. Keep Framework Preset **Other** and leave the build command empty.
+2. **Settings → Environment Variables**: add `PARKING_API_KEY` with a long random value. Generate one with `openssl rand -hex 24`.
+3. **Storage → Marketplace → Upstash Redis → Connect**. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Production refuses to run without Redis, so this step is required.
+4. **Redeploy**, then open `https://<your-app>.vercel.app/api/health`. It should return `"ok": true`.
 
-### Step 1: Push This Repository to GitHub
-> **Security Note:** Before pushing `SmartParkingMonitor.ino` to a **public** GitHub repo, consider replacing `WIFI_STA_SSID`, `WIFI_STA_PASS`, and `CLOUD_API_KEY` in the committed copy with placeholders (or keep the GitHub repository **Private**).
+Optional variables: `PARKING_API_KEY_NEXT` (for rotating the key, §6), `STALE_THRESHOLD_S` (default 150), `DEFAULT_DEVICE_ID` (default `lot-a`). See `.env.example`.
 
-```bash
-git init
-git add .
-git commit -m "Initial ESP32 Smart Parking + Vercel dashboard"
-git branch -M main
-git remote add origin https://github.com/<YOUR_USERNAME>/<YOUR_REPO>.git
-git push -u origin main
-```
+### 3.2 Configure and flash the firmware
 
-### Step 2: Import into Vercel
-1. Log in to [vercel.com](https://vercel.com) -> **Add New... -> Project**.
-2. Import your GitHub repository (`<YOUR_USERNAME>/<YOUR_REPO>`).
-3. Leave **Framework Preset** as `Other`, **Build Command** empty, and **Output Directory** as `public` (or default; Vercel automatically serves `public/index.html` and `api/*.js`).
-4. Before or right after deploying, go to **Project Settings -> Environment Variables** and add:
-   - `PARKING_API_KEY` = a strong secret string (e.g., `park_9f8e7d6c5b4a3210`)
-5. **Add Persistent Redis Storage (Recommended for Production):**
-   - Because Vercel serverless functions are stateless, link **Upstash Redis** from **Vercel Dashboard -> Storage -> Browse Marketplace -> Upstash Redis** (free tier is plenty).
-   - Connecting Upstash Redis automatically adds `KV_REST_API_URL` & `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN`) to your project.
-6. Click **Redeploy** so the new environment variables take effect.
-7. Note your live URL, e.g. `https://smart-parking-monitor.vercel.app`.
+1. Copy `SmartParkingMonitor/secrets.example.h` to `SmartParkingMonitor/secrets.h` and fill in:
+   - your Wi-Fi name and password
+   - `SECRET_TELEMETRY_URL`: `https://<your-app>.vercel.app/api/telemetry`
+   - `SECRET_API_KEY`: the same value as `PARKING_API_KEY`
 
-### Step 3: Point the ESP32 Firmware to Your Vercel Site
-Open [SmartParkingMonitor/SmartParkingMonitor.ino](SmartParkingMonitor/SmartParkingMonitor.ino) and update lines 82–93:
-```cpp
-const char* const WIFI_STA_SSID        = "YourWiFiName";
-const char* const WIFI_STA_PASS        = "YourWiFiPassword";
-const char* const VERCEL_TELEMETRY_URL = "https://smart-parking-monitor.vercel.app/api/telemetry";
-const char* const CLOUD_API_KEY        = "park_9f8e7d6c5b4a3210"; // must match PARKING_API_KEY
-```
-Flash the firmware to your ESP32. Any phone or PC on mobile data or any Wi-Fi network can now open `https://smart-parking-monitor.vercel.app`!
+   `secrets.h` is git-ignored and never committed.
+2. Build and flash with either toolchain:
+   - **Arduino IDE:** board *ESP32 Dev Module* (esp32 core 2.0.14+ or 3.x). Install the libraries **ESP32Servo** and **LiquidCrystal I2C** (Frank de Brabander), open `SmartParkingMonitor.ino`, then Upload.
+   - **PlatformIO:** `pio run -e esp32dev -t upload`, then `pio device monitor`.
+3. The serial log should show `Ready in … ms - gates active`, then `Connected | IP …` and `[CLOUD] Synced (HTTP 200 …)`.
 
----
+**Changing settings later, no reflash needed:** hold the **CONFIG button** (GPIO 4 to GND) while powering on. The ESP32 opens a Wi-Fi network called `ParkingSetup-<device id>`. Join it from a phone; the setup page opens automatically. Save, and it restarts. Gates keep working during setup. If you edit `secrets.h` and reflash instead, the new values replace the saved ones.
 
-## 4. Wiring Table
+**Updating over Wi-Fi:** once on the network, the board appears in the Arduino IDE port list as `parking-<device id>` (password `SECRET_OTA_PASSWORD`). Gates pause during the ~20 s flash, so update while the lot is quiet.
 
-> **Critical Electrical Safety Notes**
-> 1. **Servos (5 V External Supply):** Power both SG90 servos from a dedicated **external 5 V supply (≥ 2 A)**—never from the ESP32 3.3 V pin or USB rail—and connect external `GND` to ESP32 `GND` (**common ground**).
-> 2. **IR Sensors (3.3 V Logic):** ESP32 GPIOs are **not 5 V tolerant**. Power the 6 IR obstacle modules from the ESP32 `3.3V` rail so `OUT` stays at 3.3 V.
+## 4. Wiring
 
-| Component | Pin / Terminal | Connect To (ESP32 / Power) | Notes |
+Full pin reference with per-component wiring, power budget and safe spare pins: [docs/PIN_CONFIGURATION.md](docs/PIN_CONFIGURATION.md).
+
+> **Electrical safety**
+> 1. Power both SG90 servos from a **separate 5 V supply (≥ 2 A)** and connect its GND to the ESP32 GND. Never power the servos from the ESP32's pins or USB. A 470–1000 µF capacitor across the servo supply prevents brownouts.
+> 2. ESP32 inputs are **3.3 V only**. Power the IR modules from **3.3 V**, or add a level shifter if they must run at 5 V.
+
+| Component | Pin | ESP32 | Notes |
 | --- | --- | --- | --- |
-| **16x2 I2C LCD (`0x27`)** | `SDA` | **GPIO 21** | Hardware I2C SDA |
-| | `SCL` | **GPIO 22** | Hardware I2C SCL |
-| | `VCC` / `GND` | `5V` / `GND` | Backlight requires 5 V |
-| **Slot 1–4 IR Sensors** | `OUT` | **GPIO 32, 33, 25, 26** | Active `LOW` (`IR_ACTIVE_LEVEL`) |
-| **Entrance / Exit IR** | `OUT` | **GPIO 19, 27** | Active `LOW` |
-| **All 6 IR Sensors** | `VCC` / `GND` | `3.3V` / `GND` | Safe 3.3 V GPIO logic |
-| **Entrance / Exit SG90** | `Signal` | **GPIO 13, 14** | 50 Hz PWM (`LEDC` timers 0 & 1) |
-| **Both SG90 Servos** | `VCC` / `GND` | **External 5 V (+)** / **Common `GND`** | Prevents brownout resets |
+| 16x2 I2C LCD (0x27 or 0x3F, auto-detected) | SDA / SCL | GPIO 21 / 22 | VCC 5 V, GND |
+| Slot IR sensors 1–4 | OUT | GPIO 32, 33, 25, 26 | Active LOW; VCC 3.3 V |
+| Entrance / exit IR sensor | OUT | GPIO 19 / 27 | Active LOW; VCC 3.3 V |
+| Entrance / exit servo | Signal | GPIO 13 / 14 | VCC external 5 V, common GND |
+| Config button | one side | GPIO 4 | Other side to GND (internal pull-up) |
 
----
+To change the lot size, edit `NUM_SLOTS` and `SLOT_PINS` in `config.h`. The firmware, API and dashboard all follow.
 
-## 5. Arduino IDE & PlatformIO Setup
+## 5. Testing
 
-### Required Libraries
-1. **`ESP32Servo`** (`v3.0.5` or `v1.1.x`–`v3.x`)
-2. **`LiquidCrystal_I2C`** by Frank de Brabander (`v1.1.4`)
-   > *Note:* During compilation, Arduino IDE prints `WARNING: library LiquidCrystal I2C claims to run on avr architecture(s)...`. This is expected and works normally on ESP32.
-3. Built-in ESP32 core libraries: `WiFi`, `WiFiClientSecure`, `HTTPClient`, `Wire`.
+| What | Command |
+| --- | --- |
+| API tests | `npm test` (Node 22+) |
+| Firmware logic tests on your PC | `pio test -e native` |
+| ESP32 build | `pio run -e esp32dev` |
+| Bench tests on real hardware | [docs/BENCH_TEST.md](docs/BENCH_TEST.md) |
 
-### Arduino IDE Settings
-- Board: `ESP32 Dev Module` (`esp32` core `2.0.14+` or `3.x`)
-- Upload Speed: `921600` (or `115200`), Flash Frequency: `80MHz`, Serial Monitor: `115200 baud`
+GitHub Actions runs all of these, plus a secret scan, on every push.
 
-### PlatformIO
-```bash
-pio run -t upload
-pio device monitor -b 115200
-```
+## 6. Operations
 
----
-
-## 6. Testing Checklist
-
-1. **Boot & Self-Test:** Verify servos initialize closed (`0°`), LCD shows `"Smart Parking"` / `"Self-test: OK"`, connects to Wi-Fi, then shows `"4 free space"`.
-2. **Cloud Push Verification:** Open Serial Monitor (`115200 baud`) and confirm `[CLOUD] Synced to Vercel (HTTP 200, pushes=1)`.
-3. **Global Web Access:** Open `https://<your-app>.vercel.app` from a phone on cellular data (4G/5G, off home Wi-Fi) and confirm the status pill says **Live**.
-4. **Sensors & Gates:** Cover Slot 1 for >500 ms -> LCD updates to `"3 free space"`, web dashboard turns Slot 1 red within ~1–2 s. Trigger Entrance IR -> `"WELCOME"` on LCD, gate opens `90°`, closes 2 s after clear.
-5. **Full-Lot Behavior:** Cover all 4 slots -> LCD shows `"PARKING FULL"`, web dashboard shows red `PARKING FULL` banner, Entrance gate stays closed on trigger while Exit gate still opens.
-6. **Offline Resilience:** Unplug ESP32 -> within ~15 s, the Vercel dashboard updates to `ESP32 Offline — last telemetry received ...`.
-
----
+- **Cost:** designed for the free tiers. The ESP32 sends a heartbeat every 60 s plus an update on every change. `/api/status` is cached at Vercel's edge for 5 s, so many viewers cost the same as one. With dashboards open up to ~12 h/day, usage is roughly 330k of Vercel Hobby's 1M monthly invocations and roughly 410k of Upstash's 500K free monthly commands. For 24/7 viewing, switch Upstash to pay-as-you-go (about $1/month). Check both providers' usage pages after the first week.
+- **Rotating the API key:**
+  1. Set the new key as `PARKING_API_KEY_NEXT` and redeploy.
+  2. Update the device through the setup portal.
+  3. Once `/api/health` shows the device online, move the new key to `PARKING_API_KEY`, clear `_NEXT`, and redeploy.
+- **Monitoring:** point an uptime monitor at `/api/health`. The dashboard's *Device health* panel shows signal, memory, uptime and the last restart reason. Repeated `brownout` restarts mean the servo power supply is too weak.
 
 ## 7. Troubleshooting
 
-| Symptom | Cause | Fix |
+| Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| **`HTTP 401` in Serial Monitor** | `CLOUD_API_KEY` does not match Vercel `PARKING_API_KEY` | Ensure both strings match exactly, then **Redeploy** on Vercel after changing env vars. |
-| **`HTTP 500` in Serial Monitor** | `PARKING_API_KEY` not set on Vercel | Add `PARKING_API_KEY` in Vercel Project Settings -> Environment Variables and redeploy. |
-| **`HTTP -1` / connection failed** | Wrong URL, router has no internet, or missing `https://` | Verify `VERCEL_TELEMETRY_URL` starts with `https://` and ends with `/api/telemetry`, and test the router's internet connection. |
-| **Dashboard resets to `Waiting for ESP32`** | Vercel Redis not linked (running in ephemeral memory fallback) | Link **Upstash Redis** in Vercel Marketplace so state persists across serverless instances. |
-| **Blank LCD / Servo Brownout** | Wrong I2C address (`0x3F`) or servo powered from ESP32 | Check `LCD_I2C_ADDR` (`0x27`/`0x3F`) and contrast pot; use external 5 V supply + common ground for servos. |
+| `Push failed (HTTP 401)` | Device key differs from `PARKING_API_KEY` | Re-enter the key in the setup portal; redeploy after changing Vercel variables |
+| `Push failed (HTTP -1)` repeatedly | No internet, wrong URL, or TLS failure | Check that the URL starts with `https://` and ends with `/api/telemetry`. If the certificate chain changed, see *TLS* in DESIGN.md |
+| `uploads disabled` in the log | URL or key still a placeholder | Fill in `secrets.h` or use the setup portal |
+| `/api/health` returns 503 `not_configured` | Redis not connected in production | Connect Upstash Redis and redeploy |
+| Dashboard says *Device offline* | No push for 150 s | Check power, Wi-Fi and the serial log |
+| LCD blank but gates work | LCD not found at 0x27/0x3F, or contrast too low | Check wiring; turn the contrast pot on the LCD backpack |
+| Slot shows "flickering" fault | Sensor misaligned, or sunlight on an IR module | Re-aim it or shade it. The fault clears after a quiet minute |
+| Random resets, `reset_reason: brownout` | Servos drawing current from the ESP32 rail | Use a separate 5 V supply with common ground and a bulk capacitor |
+
+## Licence
+
+MIT — see [LICENSE](LICENSE).

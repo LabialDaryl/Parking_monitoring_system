@@ -1,8 +1,17 @@
+# Dependencies / build output
 node_modules/
 .vercel/
 .pio/
+build/
+
+# Secrets — never commit these
+.env
+.env.*
+!.env.example
+SmartParkingMonitor/secrets.h
+
+# OS / editor noise
 .DS_Store
 Thumbs.db
 *.bak
-.env
-.env.local
+.vscode/

@@ -1,0 +1,71 @@
+# MOVE THIS FILE TO .github/workflows/ci.yml (remote tools cannot write into .github/).
+
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-scan:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  api:
+    name: API tests (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm test
+
+  firmware-platformio:
+    name: Firmware unit tests + ESP32 build (PlatformIO)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio
+      - name: Use template secrets for CI
+        run: cp SmartParkingMonitor/secrets.example.h SmartParkingMonitor/secrets.h
+      - name: Unit tests on the host
+        run: pio test -e native
+      - name: Build for ESP32
+        run: pio run -e esp32dev
+
+  firmware-arduino-cli:
+    name: ESP32 build (Arduino CLI, latest core)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 core and libraries
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "ESP32Servo" "LiquidCrystal I2C"
+      - name: Compile
+        run: |
+          cp SmartParkingMonitor/secrets.example.h SmartParkingMonitor/secrets.h
+          arduino-cli compile --fqbn esp32:esp32:esp32 --warnings default SmartParkingMonitor

@@ -1,0 +1,21 @@
+title = "Smart Parking Monitor secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "arduino-wifi-password"
+description = "Hardcoded Wi-Fi password in firmware"
+regex = '''(?i)(WIFI_(STA_)?PASS(WORD)?)\s*[=\s]\s*"[^"]{6,}"'''
+keywords = ["wifi_pass", "wifi_sta_pass", "secret_wifi_pass"]
+
+[[rules]]
+id = "parking-api-key"
+description = "Hardcoded parking API key"
+regex = '''(?i)(CLOUD_API_KEY|SECRET_API_KEY|PARKING_API_KEY)\s*[=:\s]\s*"[A-Za-z0-9_\-]{16,}"'''
+keywords = ["api_key"]
+
+[allowlist]
+description = "Templates and docs contain placeholders only"
+paths = ['''SmartParkingMonitor/secrets\.example\.h''']
+regexes = ['''your-wifi-password''', '''paste-your-PARKING_API_KEY-here''', '''CHANGE_ME''']

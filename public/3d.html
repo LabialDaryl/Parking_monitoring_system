@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Live 3D view of the car park: bays, cars and gates as they are right now." />
+  <meta name="theme-color" content="#1d232b" />
+  <title>Lot view · Smart Parking Monitor</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <style>
+    :root {
+      --night: #1d232b;          /* sky / backdrop */
+      --asphalt: #33393f;        /* lot surface */
+      --asphalt-2: #2b3035;
+      --paint: #eeeee6;          /* thermoplastic line white */
+      --sign-blue: #1f5fbf;      /* standard parking sign blue */
+      --sign-yellow: #f7c600;    /* road-sign yellow: selection & focus */
+      --led: #ffb21a;            /* amber LED */
+      --go: #2fbf71;
+      --stop: #e5483d;
+      --panel: rgba(24, 30, 37, 0.86);
+      --panel-line: rgba(238, 238, 230, 0.12);
+      --text: #eeeee6;
+      --muted: #a9b2bc;
+      --font: "Bahnschrift", "DIN Alternate", "DIN 2014", "D-DIN", "Roboto Condensed", "Arial Narrow", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body { background: radial-gradient(120% 90% at 50% 30%, #26303b 0%, var(--night) 60%); color: var(--text);
+      font-family: var(--font); overflow: hidden; -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    button { font: inherit; color: inherit; }
+    :focus-visible { outline: 3px solid var(--sign-yellow); outline-offset: 2px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    /* ---------- 3D stage ---------- */
+    .viewport { position: fixed; inset: 0; perspective: 1500px; perspective-origin: 50% 42%;
+      touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+    .viewport.dragging { cursor: grabbing; }
+    .world { position: absolute; left: 50%; top: 52%; }
+    @media (max-aspect-ratio: 5/6) { .world { top: 46%; } }
+    .world { width: 0; height: 0; transform-style: preserve-3d; }
+    .world.smooth { transition: transform 0.9s cubic-bezier(.2,.7,.2,1); }
+    .world div, .world button { position: absolute; transform-style: preserve-3d; }
+    .lot { width: 1000px; height: 620px; left: 0; top: 0;
+      background:
+        radial-gradient(60% 45% at 50% 22%, rgba(255,240,200,.06), transparent 70%),
+        radial-gradient(60% 45% at 50% 82%, rgba(255,240,200,.05), transparent 70%),
+        repeating-linear-gradient(37deg, rgba(255,255,255,.012) 0 2px, transparent 2px 5px),
+        var(--asphalt);
+      box-shadow: 0 0 0 10px #3b4249, 0 0 0 12px #262b31, 0 40px 120px rgba(0,0,0,.55); border-radius: 4px; }
+    .curb { background: #59616a; }
+
+    /* faces of a box */
+    .face { backface-visibility: visible; }
+    .f-top   { background: linear-gradient(rgba(255,255,255,.06), rgba(255,255,255,.06)), var(--c); }
+    .f-s     { background: linear-gradient(rgba(0,0,0,.18), rgba(0,0,0,.18)), var(--c); }
+    .f-n     { background: linear-gradient(rgba(0,0,0,.42), rgba(0,0,0,.42)), var(--c); }
+    .f-e     { background: linear-gradient(rgba(0,0,0,.32), rgba(0,0,0,.32)), var(--c); }
+    .f-w     { background: linear-gradient(rgba(0,0,0,.26), rgba(0,0,0,.26)), var(--c); }
+
+    /* lane markings */
+    .lane-dash { height: 4px; background: repeating-linear-gradient(90deg, var(--paint) 0 34px, transparent 34px 64px); opacity: .7; }
+    .paint { color: var(--paint); font-weight: 700; letter-spacing: .02em; white-space: nowrap; opacity: .85; pointer-events: none; }
+    .arrow { width: 0; height: 0; border-top: 13px solid transparent; border-bottom: 13px solid transparent;
+      border-left: 26px solid var(--paint); opacity: .55; }
+
+    /* bays */
+    .bay { border: 0; background: transparent; cursor: pointer; padding: 0; }
+    .bay .lines { position: absolute; inset: 0; border: 5px solid var(--paint); border-bottom: 0; opacity: .82; pointer-events: none; }
+    .bay .tint { position: absolute; inset: 5px 5px 0 5px; background: rgba(47,191,113,.10); transition: background .5s; pointer-events: none; }
+    .bay.taken .tint { background: rgba(229,72,61,.10); }
+    .bay.fault .tint { background: repeating-linear-gradient(45deg, rgba(247,198,0,.22) 0 12px, transparent 12px 24px); }
+    .bay.selected .lines { border-color: var(--sign-yellow); opacity: 1; }
+    .bay:hover .lines { opacity: 1; }
+    .bay .num { position: absolute; left: 0; right: 0; bottom: 34px; text-align: center; font-size: 46px; line-height: 1; }
+    .bay .word { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 16px; }
+    .bay.taken .num { opacity: .35; }
+    .bay.front .lines { border-bottom: 5px solid var(--paint); border-top: 0; }
+    .bay.front .tint { inset: 0 5px 5px 5px; }
+    .bay.front .num { bottom: auto; top: 34px; }
+    .bay.front .word { bottom: auto; top: 12px; }
+    .bay:focus-visible { outline: none; }
+    .bay:focus-visible .lines { border-color: var(--sign-yellow); opacity: 1; }
+
+    /* sensor post LED */
+    .led-lamp { border-radius: 50%; }
+    .lamp-go { background: var(--go); box-shadow: 0 0 14px 4px rgba(47,191,113,.65); }
+    .lamp-stop { background: var(--stop); box-shadow: 0 0 14px 4px rgba(229,72,61,.65); }
+    .lamp-wait { background: var(--led); box-shadow: 0 0 14px 4px rgba(255,178,26,.7); animation: blink 1s steps(2) infinite; }
+    @keyframes blink { 50% { opacity: .25; } }
+
+    /* cars */
+    /* Cars move with transform only: animating opacity on a 3D parent makes the browser flatten it. */
+    .car.arrive { animation: arrive 1.1s cubic-bezier(.2,.8,.25,1); }
+    .car.leave { animation: leave .9s ease-in forwards; }
+    @keyframes arrive { from { transform: translateY(var(--from, 240px)); } to { transform: none; } }
+    @keyframes leave { to { transform: translateY(var(--from, 240px)); } }
+    .car-shadow { background: radial-gradient(closest-side, rgba(0,0,0,.55), transparent); }
+    .ghost .face { outline: 1px dashed rgba(255,178,26,.95); outline-offset: -1px; }
+
+    /* gates */
+    .arm { transition: transform .7s ease-in-out; }
+    .stripe { --c: transparent; }
+    .stripe.face { background: repeating-linear-gradient(0deg, #f2f2ea 0 18px, #d43a30 18px 36px); }
+    .beam { height: 2px; background: repeating-linear-gradient(90deg, rgba(229,72,61,.75) 0 6px, transparent 6px 12px); opacity: .55; }
+
+    /* ---------- HUD ---------- */
+    .hud { position: fixed; z-index: 2; }
+    .panel { background: var(--panel); border: 1px solid var(--panel-line); border-radius: 12px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+    .top-left { top: max(16px, env(safe-area-inset-top)); left: 16px; display: flex; gap: 10px; align-items: stretch; }
+    .sign { display: flex; align-items: stretch; border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+      border: 3px solid #e9edf2; }
+    .sign-p { background: var(--sign-blue); color: #fff; font-weight: 700; font-size: 54px; line-height: 1; padding: 8px 16px 6px;
+      display: grid; place-items: center; }
+    .sign-led { background: #0d0f10; padding: 8px 16px 6px; min-width: 150px; display: grid; align-content: center; position: relative; }
+    .led-digits { font-size: 58px; line-height: .95; font-weight: 700; color: var(--led); letter-spacing: .04em;
+      text-shadow: 0 0 6px rgba(255,178,26,.85), 0 0 18px rgba(255,178,26,.45); font-variant-numeric: tabular-nums; }
+    .led-digits.full { color: #ff4a3d; text-shadow: 0 0 6px rgba(255,74,61,.85), 0 0 18px rgba(255,74,61,.45); font-size: 46px; }
+    .sign-led::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(circle, transparent 1.1px, rgba(13,15,16,.78) 1.6px) 0 0 / 4px 4px; }
+    .led-label { font-size: 15px; color: #c9cfd6; margin-top: 2px; position: relative; z-index: 1; }
+    .led-sub { font-size: 14px; color: var(--led); margin-top: 2px; position: relative; z-index: 1; min-height: 1em; }
+
+    .top-right { top: max(16px, env(safe-area-inset-top)); right: 16px; display: flex; gap: 8px; align-items: center; }
+    .status { display: inline-flex; gap: 8px; align-items: center; padding: 8px 12px; font-size: 15px; }
+    .status .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+    .status.live .dot { background: var(--go); box-shadow: 0 0 8px var(--go); }
+    .status.stale .dot { background: var(--led); }
+    .status.down .dot { background: var(--stop); }
+    .linkbtn { padding: 8px 12px; text-decoration: none; font-size: 15px; display: inline-block; }
+    .linkbtn:hover { border-color: rgba(238,238,230,.35); }
+
+    .side { right: 16px; top: 84px; width: 280px; padding: 14px 16px; display: grid; gap: 12px; }
+    .side h2 { font-size: 17px; font-weight: 700; }
+    .gate-row { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; font-size: 15px; }
+    .gate-row .lamp { width: 12px; height: 12px; border-radius: 50%; }
+    .gate-row .state { color: var(--muted); }
+    .divider { height: 1px; background: var(--panel-line); }
+    .detail { display: grid; gap: 6px; font-size: 15px; }
+    .detail .big { font-size: 26px; font-weight: 700; }
+    .detail .muted, .muted { color: var(--muted); }
+    .detail .warn { color: var(--sign-yellow); }
+    .close { justify-self: start; background: none; border: 1px solid var(--panel-line); border-radius: 8px; padding: 4px 10px; cursor: pointer; font-size: 14px; }
+
+    .views { left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom)); display: flex; gap: 4px; padding: 5px; }
+    .views button { background: none; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; font-size: 15px; color: var(--muted); }
+    .views button:hover { color: var(--text); background: rgba(238,238,230,.06); }
+    .views button[aria-pressed="true"] { color: #1b1b1b; background: var(--sign-yellow); }
+    .zoom { display: flex; gap: 2px; margin-left: 6px; padding-left: 6px; border-left: 1px solid var(--panel-line); }
+    .zoom button { padding: 9px 12px; font-size: 17px; line-height: 1; }
+
+    .legend { left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 10px 12px; display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
+    .legend span { display: inline-flex; gap: 8px; align-items: center; }
+    .sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid var(--paint); }
+    .sw.free { background: rgba(47,191,113,.35); }
+    .sw.taken { background: rgba(229,72,61,.35); }
+    .sw.ghost { border-style: dashed; border-color: var(--led); }
+    .sw.fault { background: repeating-linear-gradient(45deg, rgba(247,198,0,.6) 0 3px, transparent 3px 6px); }
+    .hint { font-size: 13px; color: var(--muted); }
+
+    .banner { left: 50%; transform: translateX(-50%); top: 16px; padding: 8px 14px; font-size: 14px; display: none; }
+    .banner.show { display: block; }
+    .banner.demo { border-color: rgba(255,178,26,.5); color: var(--led); }
+
+    .overlay { position: fixed; inset: 0; z-index: 3; display: none; place-items: center; background: rgba(20,24,29,.55); }
+    .overlay.show { display: grid; }
+    .overlay .panel { padding: 22px 24px; max-width: 380px; display: grid; gap: 10px; }
+    .overlay h2 { font-size: 22px; }
+    .overlay .actions { display: flex; gap: 8px; margin-top: 4px; }
+    .overlay a { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--panel-line); text-decoration: none; }
+    .overlay a.primary { background: var(--sign-yellow); color: #1b1b1b; border-color: var(--sign-yellow); }
+
+    @media (max-width: 760px) {
+      .sign-p { font-size: 38px; padding: 6px 11px 4px; }
+      .sign-led { min-width: 108px; padding: 6px 12px 4px; }
+      .led-digits { font-size: 40px; }
+      .led-digits.full { font-size: 32px; }
+      .led-label, .led-sub { font-size: 12px; }
+      .top-right { flex-direction: column; align-items: flex-end; }
+      .side { left: 12px; right: 12px; top: auto; bottom: 76px; width: auto; padding: 12px 14px; gap: 8px; }
+      .side.collapsed .detail-wrap { display: none; }
+      .legend { display: none; }
+      .banner { left: 12px; right: 12px; transform: none; top: calc(max(16px, env(safe-area-inset-top)) + 96px); text-align: center; }
+      .views { bottom: max(12px, env(safe-area-inset-bottom)); }
+      .views button { padding: 8px 9px; font-size: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .world.smooth, .arm, .car, .bay .tint { transition: none !important; }
+      .car.arrive, .car.leave, .lamp-wait { animation: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport" id="viewport" aria-hidden="false">
+    <div class="world" id="world" role="group" aria-label="3D model of the car park. Each parking bay is a button you can select for details."></div>
+  </div>
+
+  <div class="hud top-left">
+    <div class="sign" role="img" aria-labelledby="signText">
+      <div class="sign-p" aria-hidden="true">P</div>
+      <div class="sign-led">
+        <div id="ledDigits" class="led-digits">–</div>
+        <div id="ledLabel" class="led-label">spaces free</div>
+        <div id="ledSub" class="led-sub"></div>
+      </div>
+    </div>
+    <span id="signText" class="sr-only">Spaces free: unknown</span>
+  </div>
+
+  <div class="hud top-right">
+    <span id="status" class="panel status"><span class="dot" aria-hidden="true"></span><span id="statusText">Connecting</span></span>
+    <a class="panel linkbtn" id="dashLink" href="/">Dashboard</a>
+  </div>
+
+  <div id="banner" class="hud panel banner" role="status"></div>
+
+  <aside class="hud panel side" id="side" aria-label="Gates and bay details">
+    <h2>Gates</h2>
+    <div class="gate-row"><span id="entLamp" class="lamp lamp-stop" aria-hidden="true"></span><span>Entrance</span><span id="entState" class="state">–</span></div>
+    <div class="gate-row"><span id="exLamp" class="lamp lamp-go" aria-hidden="true"></span><span>Exit</span><span id="exState" class="state">–</span></div>
+    <div class="detail-wrap">
+      <div class="divider"></div>
+      <div id="detail" class="detail" aria-live="polite">
+        <span class="muted">Select a bay to see its details.</span>
+      </div>
+    </div>
+  </aside>
+
+  <nav class="hud panel views" aria-label="Camera views">
+    <button type="button" data-view="overview" aria-pressed="true">Overview</button>
+    <button type="button" data-view="top" aria-pressed="false">From above</button>
+    <button type="button" data-view="entrance" aria-pressed="false">Entrance</button>
+    <button type="button" data-view="exit" aria-pressed="false">Exit</button>
+    <span class="zoom">
+      <button type="button" id="zoomOut" aria-label="Zoom out">−</button>
+      <button type="button" id="zoomIn" aria-label="Zoom in">+</button>
+    </span>
+  </nav>
+
+  <div class="hud panel legend" aria-hidden="true">
+    <span><i class="sw free"></i>Free bay</span>
+    <span><i class="sw taken"></i>Taken bay</span>
+    <span><i class="sw ghost"></i>Car on its way in</span>
+    <span><i class="sw fault"></i>Sensor needs checking</span>
+    <span class="hint">Drag to turn, scroll or pinch to zoom, shift-drag to move.</span>
+  </div>
+
+  <div id="sr" class="sr-only" aria-live="polite"></div>
+
+  <div id="overlay" class="overlay" role="dialog" aria-modal="false" aria-labelledby="ovTitle">
+    <div class="panel">
+      <h2 id="ovTitle">Waiting for the parking controller</h2>
+      <p id="ovText" class="muted">The server is running, but the controller hasn't sent its first update yet. Check that it's powered and on Wi-Fi.</p>
+      <div class="actions"><a class="primary" href="?demo=1">See a demo</a><a href="/">Open dashboard</a></div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    "use strict";
+    // ======================================================================
+    //  Scene geometry (world units = CSS px on the ground plane)
+    // ======================================================================
+    const W = 1000;
+    let D = 620;                 // set per layout in buildLot()
+    const LANE_Y0 = 250, LANE_Y1 = 400;
+    const ENT_X = 56, EXIT_X = 944;
+    const CAR_COLORS = ["#d8d3c4", "#4a6fa5", "#9c3232", "#3e4249", "#c79f2a", "#5c806b", "#8a6db0", "#b8bec4"];
+    const GATE_TEXT = { closed: "Closed", opening: "Opening", open: "Open", waiting_to_close: "Closing soon", closing: "Closing" };
+
+    const params = new URLSearchParams(location.search);
+    const DEMO = params.get("demo") === "1";
+    const device = /^[a-z0-9-]{1,32}$/.test(params.get("device") || "") ? params.get("device") : "";
+    const q = device ? `?device=${device}` : "";
+    const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const $ = (id) => document.getElementById(id);
+    const world = $("world");
+    $("dashLink").href = `/${q}`;
+    const fmtTime = new Intl.DateTimeFormat("en-PH", { timeZone: "Asia/Manila", hour: "2-digit", minute: "2-digit", hour12: false });
+
+    function el(cls, parent, css = {}) {
+      const d = document.createElement("div");
+      if (cls) d.className = cls;
+      Object.assign(d.style, css);
+      (parent || world).appendChild(d);
+      return d;
+    }
+    const px = (n) => `${n}px`;
+
+    // A solid box standing on the plane: w along x, d along y, h up (z).
+    function box(parent, x, y, z, w, d, h, color, faceClass = "") {
+      const b = el("box", parent, { left: px(x), top: px(y), width: px(w), height: px(d), transform: `translateZ(${z}px)` });
+      b.style.setProperty("--c", color);
+      const f = (cls, css) => el(`face ${cls} ${faceClass}`, b, css);
+      f("f-top", { left: 0, top: 0, width: px(w), height: px(d), transform: `translateZ(${h}px)` });
+      f("f-s", { left: 0, top: px(d), width: px(w), height: px(h), transformOrigin: "top", transform: "rotateX(90deg)" });
+      f("f-n", { left: 0, top: px(-h), width: px(w), height: px(h), transformOrigin: "bottom", transform: "rotateX(-90deg)" });
+      f("f-e", { left: px(w), top: 0, width: px(h), height: px(d), transformOrigin: "left", transform: "rotateY(-90deg)" });
+      f("f-w", { left: px(-h), top: 0, width: px(h), height: px(d), transformOrigin: "right", transform: "rotateY(90deg)" });
+      return b;
+    }
+
+    // A small car, nose toward -y. Container is w x d on the ground.
+    function car(parent, x, y, w, d, color, extraClass = "") {
+      const c = el(`car ${extraClass}`, parent, { left: px(x), top: px(y), width: px(w), height: px(d) });
+      el("car-shadow", c, { left: px(-10), top: px(-8), width: px(w + 20), height: px(d + 16) });
+      const ww = 9, wd = Math.round(d * 0.18), wh = 14;
+      for (const [wx, wy] of [[-2, d * 0.12], [w - ww + 2, d * 0.12], [-2, d * 0.72], [w - ww + 2, d * 0.72]]) {
+        box(c, wx, wy, 0, ww, wd, wh, "#17191b");
+      }
+      box(c, 0, 0, 7, w, d, 18, color);                                   // body
+      const cab = box(c, 5, d * 0.26, 25, w - 10, d * 0.44, 15, "#2e3d4b");  // glass cabin
+      cab.querySelector(".f-top").style.setProperty("--c", color);        // roof in body colour
+      cab.querySelector(".f-top").style.background = `linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1)), ${color}`;
+      // lights
+      el("", c, { left: px(4), top: px(d - 1), width: px(10), height: px(4), background: "#ff3b30", transform: "translateZ(20px) rotateX(90deg)", boxShadow: "0 0 8px #ff3b30" });
+      el("", c, { left: px(w - 14), top: px(d - 1), width: px(10), height: px(4), background: "#ff3b30", transform: "translateZ(20px) rotateX(90deg)", boxShadow: "0 0 8px #ff3b30" });
+      return c;
+    }
+
+    // ======================================================================
+    //  Build the static lot
+    // ======================================================================
+    let bays = [];          // [{ id, el, carEl, lampEl, x, y, w, d, row }]
+    let builtFor = 0;
+    let gates = {};
+    let ghostLayer;
+
+    function buildLot(total) {
+      world.textContent = "";
+      bays = [];
+      D = total > 6 ? 620 : 452;
+      const lot = el("lot", world, { height: px(D) });
+
+      // curbs along the outer edges, with gaps for the lane at both ends
+      box(lot, 0, 0, 0, W, 10, 8, "#59616a");
+      box(lot, 0, D - 10, 0, W, 10, 8, "#59616a");
+      box(lot, 0, 10, 0, 10, LANE_Y0 - 10, 8, "#59616a");
+      box(lot, 0, LANE_Y1, 0, 10, D - LANE_Y1 - 10, 8, "#59616a");
+      box(lot, W - 10, 10, 0, 10, LANE_Y0 - 10, 8, "#59616a");
+      box(lot, W - 10, LANE_Y1, 0, 10, D - LANE_Y1 - 10, 8, "#59616a");
+
+      // driving lane: centre dashes, direction arrows, IN / OUT
+      el("lane-dash", lot, { left: px(140), top: px((LANE_Y0 + LANE_Y1) / 2 - 2), width: px(720) });
+      for (const ax of [260, 480, 700]) el("arrow", lot, { left: px(ax), top: px(LANE_Y1 - 52) });
+      el("paint", lot, { left: px(100), top: px(LANE_Y0 + 18), fontSize: "30px" }).textContent = "IN";
+      el("paint", lot, { left: px(840), top: px(LANE_Y0 + 18), fontSize: "30px" }).textContent = "OUT";
+
+      // bays: one row behind the lane, a second row in front when there are many
+      const topCount = total <= 6 ? total : Math.ceil(total / 2);
+      const rows = [{ count: topCount, y: 30, flip: false }, { count: total - topCount, y: LANE_Y1 + 22, flip: true }];
+      let id = 1;
+      for (const row of rows) {
+        if (row.count <= 0) continue;
+        const span = 720, bw = Math.min(150, Math.floor(span / row.count)), bd = 196;
+        const x0 = (W - bw * row.count) / 2;
+        for (let i = 0; i < row.count; i++, id++) {
+          const x = x0 + i * bw, y = row.y;
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = row.flip ? "bay front" : "bay";
+          b.dataset.id = String(id);
+          Object.assign(b.style, { left: px(x), top: px(y), width: px(bw), height: px(bd) });
+          b.innerHTML = `<span class="tint"></span><span class="lines"></span><span class="paint num">${id}</span><span class="paint word">Free</span>`;
+          lot.appendChild(b);
+          // sensor post at the back of the bay with a status lamp
+          const postY = row.flip ? bd - 18 : 8;
+          box(b, bw / 2 - 5, postY, 0, 10, 10, 30, "#7b838c");
+          const lamp = el("led-lamp lamp-go", b, { left: px(bw / 2 - 5), top: px(postY), width: px(10), height: px(10), transform: "translateZ(31px)" });
+          bays.push({ id, el: b, lampEl: lamp, carEl: null, x, y, w: bw, d: bd, flip: row.flip, occupied: false });
+        }
+      }
+
+      // gates: post, lamp, IR beam and the striped boom arm
+      gates.entrance = buildGate(lot, ENT_X);
+      gates.exit = buildGate(lot, EXIT_X);
+      ghostLayer = el("", lot, { left: 0, top: 0 });
+      builtFor = total;
+    }
+
+    function buildGate(lot, x) {
+      box(lot, x - 9, LANE_Y1 + 2, 0, 18, 18, 52, "#e6e2d6");                 // post
+      box(lot, x - 7, LANE_Y1 + 4, 52, 14, 14, 8, "#2a2f35");                // lamp housing
+      const lamp = el("led-lamp lamp-stop", lot, { left: px(x - 5), top: px(LANE_Y1 + 6), width: px(10), height: px(10), transform: "translateZ(61px)" });
+      el("beam", lot, { left: px(x + 16), top: px(LANE_Y0), width: px(LANE_Y1 - LANE_Y0), transformOrigin: "0 0", transform: "translateZ(14px) rotateZ(90deg)" });
+      // arm pivots at the post (bottom edge of its box) and lifts toward +z
+      const arm = el("arm", lot, { left: px(x - 4), top: px(LANE_Y0 + 4), width: px(8), height: px(LANE_Y1 - LANE_Y0 - 2),
+        transformOrigin: "50% 100%", transform: "translateZ(44px) rotateX(0deg)" });
+      box(arm, 0, 0, 0, 8, LANE_Y1 - LANE_Y0 - 2, 8, "#eee", "stripe");
+      return { arm, lamp, state: "closed" };
+    }
+
+    // ======================================================================
+    //  Apply state to the scene
+    // ======================================================================
+    let lastEvents = [];
+    let selected = null;
+
+    function setGate(g, state, allowed) {
+      g.state = state;
+      const up = state === "open" || state === "opening" || state === "waiting_to_close";
+      g.arm.style.transform = `translateZ(44px) rotateX(${up ? -84 : 0}deg)`;
+      g.lamp.className = `led-lamp ${state === "waiting_to_close" ? "lamp-wait" : allowed ? "lamp-go" : "lamp-stop"}`;
+    }
+
+    function placeCar(bay, animate) {
+      const cw = Math.round(bay.w * 0.5), cd = 132;
+      const y = bay.flip ? bay.d - 34 - cd : 34;   // front-row cars park reversed, nose to the lane
+      bay.carEl = car(bay.el, (bay.w - cw) / 2, y, cw, cd, CAR_COLORS[(bay.id - 1) % CAR_COLORS.length], animate && !reduceMotion ? "arrive" : "");
+      bay.carEl.style.setProperty("--from", bay.flip ? "-240px" : "240px");
+      bay.carEl.addEventListener("animationend", (e) => e.currentTarget.classList.remove("arrive"), { once: true });
+    }
+    function removeCar(bay) {
+      const c = bay.carEl;
+      bay.carEl = null;
+      if (!c) return;
+      if (reduceMotion) { c.remove(); return; }
+      c.classList.remove("arrive");
+      c.classList.add("leave");
+      setTimeout(() => c.remove(), 950);
+    }
+
+    function renderGhosts(n) {
+      ghostLayer.textContent = "";
+      for (let i = 0; i < Math.min(n, 4); i++) {
+        // cars on the lane drive along +x: rotate a car (nose -y) by 90deg
+        const holder = el("ghost", ghostLayer, { left: px(150 + i * 150), top: px((LANE_Y0 + LANE_Y1) / 2 - 66), width: px(70), height: px(132), transform: "rotateZ(90deg)" });
+        car(holder, 0, 0, 70, 132, "rgba(255,178,26,.32)");
+      }
+    }
+
+    function sinceText(id, occupied) {
+      const type = occupied ? "slot_occupied" : "slot_freed";
+      const e = lastEvents.find((ev) => ev.slot === id && (ev.type === "slot_occupied" || ev.type === "slot_freed"));
+      if (!e || e.type !== type) return "";
+      return `${occupied ? "Taken" : "Free"} since ${fmtTime.format(new Date(e.t * 1000))}`;
+    }
+
+    function renderDetail() {
+      const box = $("detail");
+      if (!selected) { box.innerHTML = '<span class="muted">Select a bay to see its details.</span>'; return; }
+      const b = bays.find((x) => x.id === selected);
+      if (!b) return;
+      const since = sinceText(b.id, b.occupied);
+      const flapping = (state && (state.faults || []).includes(`slot_${b.id}_flapping`));
+      box.innerHTML = "";
+      const add = (cls, text) => { const s = document.createElement("span"); s.className = cls; s.textContent = text; box.appendChild(s); };
+      add("big", `Bay ${b.id}`);
+      add("", b.occupied ? "Taken" : "Free");
+      if (since) add("muted", since);
+      if (flapping) add("warn", "The sensor in this bay keeps flickering. Check it's aimed at the bay and out of direct sunlight.");
+      const close = document.createElement("button");
+      close.className = "close"; close.type = "button"; close.textContent = "Close";
+      close.onclick = () => selectBay(null);
+      box.appendChild(close);
+    }
+
+    function selectBay(id) {
+      selected = id;
+      for (const b of bays) b.el.classList.toggle("selected", b.id === id);
+      $("side").classList.toggle("collapsed", !id);
+      renderDetail();
+    }
+
+    let state = null;
+    function apply(d, { animate = true } = {}) {
+      state = d;
+      if (!d.initialized) return;
+      if (builtFor !== d.total) {
+        buildLot(d.total);
+        animate = false;
+        selectBay(selected);
+        if (currentView) { Object.assign(cam, view(currentView)); applyCamera(false); }
+      }
+      const faults = d.faults || [];
+      for (const s of d.slots || []) {
+        const b = bays.find((x) => x.id === s.id);
+        if (!b) continue;
+        if (s.occupied !== b.occupied || (s.occupied && !b.carEl)) {
+          b.occupied = s.occupied;
+          if (s.occupied) { if (!b.carEl) placeCar(b, animate); } else removeCar(b);
+        }
+        b.el.classList.toggle("taken", s.occupied);
+        b.el.classList.toggle("fault", faults.includes(`slot_${s.id}_flapping`));
+        b.el.querySelector(".word").textContent = faults.includes(`slot_${s.id}_flapping`) ? "Check sensor" : s.occupied ? "Taken" : "Free";
+        b.el.setAttribute("aria-label", `Bay ${s.id}, ${s.occupied ? "taken" : "free"}`);
+        b.lampEl.className = `led-lamp ${s.occupied ? "lamp-stop" : "lamp-go"}`;
+      }
+      const avail = d.available ?? d.free;
+      setGate(gates.entrance, d.entrance_gate, avail > 0);
+      setGate(gates.exit, d.exit_gate, true);
+      renderGhosts(d.in_transit || 0);
+
+      // sign
+      const digits = $("ledDigits");
+      digits.textContent = avail === 0 ? "FULL" : String(avail);
+      digits.classList.toggle("full", avail === 0);
+      $("ledLabel").textContent = avail === 0 ? "no spaces free" : avail === 1 ? "space free" : "spaces free";
+      $("ledSub").textContent = d.in_transit > 0 ? `${d.in_transit} ${d.in_transit === 1 ? "car" : "cars"} on the way in` : "";
+      $("signText").textContent = avail === 0 ? "Car park full" : `${avail} of ${d.total} spaces free`;
+
+      // gates panel
+      const entText = avail === 0 && d.entrance_gate === "closed" ? "Locked, lot full" : GATE_TEXT[d.entrance_gate] || "–";
+      $("entState").textContent = entText;
+      $("exState").textContent = GATE_TEXT[d.exit_gate] || "–";
+      $("entLamp").className = `lamp ${d.entrance_gate === "waiting_to_close" ? "lamp-wait" : avail > 0 ? "lamp-go" : "lamp-stop"}`;
+      $("exLamp").className = `lamp ${d.exit_gate === "waiting_to_close" ? "lamp-wait" : "lamp-go"}`;
+
+      $("sr").textContent = `${avail === 0 ? "Car park full." : `${avail} of ${d.total} spaces free.`} Entrance ${entText.toLowerCase()}. Exit ${(GATE_TEXT[d.exit_gate] || "unknown").toLowerCase()}.`;
+      renderDetail();
+    }
+
+    // ======================================================================
+    //  Camera: drag to orbit, wheel / pinch to zoom, shift-drag to pan
+    // ======================================================================
+    const view = (name) => ({
+      overview: { yaw: portrait() ? -72 : -18, pitch: portrait() ? 50 : 56, zoom: 1, fx: 500, fy: D / 2 },
+      top:      { yaw: portrait() ? -90 : 0, pitch: 0, zoom: 1, fx: 500, fy: D / 2 },
+      entrance: { yaw: 58,  pitch: 62, zoom: 1.9, fx: 150, fy: 325 },
+      exit:     { yaw: -58, pitch: 62, zoom: 1.9, fx: 850, fy: 325 }
+    })[name];
+    const cam = { yaw: -18, pitch: 56, zoom: 1, fx: 500, fy: 226 };
+    let currentView = "overview";
+    let fit = 1;
+    const portrait = () => innerHeight > innerWidth * 1.2;
+    function computeFit() {
+      const vw = innerWidth, vh = innerHeight;
+      fit = portrait() ? Math.min(vw / 640, vh / 1180) : Math.min(vw / 1180, vh / 860);
+    }
+    function applyCamera(smooth) {
+      world.classList.toggle("smooth", Boolean(smooth) && !reduceMotion);
+      const s = fit * cam.zoom;
+      world.style.transform = `scale3d(${s},${s},${s}) rotateX(${cam.pitch}deg) rotateZ(${cam.yaw}deg) translate3d(${-cam.fx}px, ${-cam.fy}px, 0)`;
+    }
+    function setView(name) {
+      currentView = name;
+      Object.assign(cam, view(name));
+      document.querySelectorAll(".views [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === name)));
+      applyCamera(true);
+    }
+    function markCustom() {
+      currentView = null;
+      document.querySelectorAll(".views [data-view]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    }
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    function zoomBy(f) { cam.zoom = clamp(cam.zoom * f, 0.45, 3.2); markCustom(); applyCamera(true); }
+
+    const vp = $("viewport");
+    const pointers = new Map();
+    let dragDist = 0, pinchStart = 0, zoomStart = 1, panMode = false, downBay = null;
+    vp.addEventListener("pointerdown", (e) => {
+      vp.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      dragDist = 0;
+      downBay = pointers.size === 1 ? bayAt(e.clientX, e.clientY) : null;
+      panMode = e.shiftKey || e.button === 2;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
+        zoomStart = cam.zoom;
+      }
+      vp.classList.add("dragging");
+    });
+    vp.addEventListener("pointermove", (e) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      p.x = e.clientX; p.y = e.clientY;
+      dragDist += Math.abs(dx) + Math.abs(dy);
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchStart > 0) cam.zoom = clamp(zoomStart * (dist / pinchStart), 0.45, 3.2);
+      } else if (panMode) {
+        const r = (cam.yaw * Math.PI) / 180, s = fit * cam.zoom;
+        cam.fx = clamp(cam.fx - (dx * Math.cos(r) + dy * Math.sin(r)) / s, 0, W);
+        cam.fy = clamp(cam.fy - (-dx * Math.sin(r) + dy * Math.cos(r)) / s, 0, D);
+      } else {
+        cam.yaw = (cam.yaw + dx * 0.35) % 360;
+        cam.pitch = clamp(cam.pitch - dy * 0.3, 0, 78);
+      }
+      if (dragDist > 4) markCustom();
+      applyCamera(false);
+    });
+    // Chrome can deliver pointer events on 3D-transformed elements to the plane
+    // underneath; elementFromPoint() hit-tests the 3D scene correctly.
+    function bayAt(x, y) {
+      const hit = document.elementFromPoint(x, y);
+      return hit ? hit.closest(".bay") : null;
+    }
+    const toggleBay = (bayEl) => {
+      const id = Number(bayEl.dataset.id);
+      selectBay(selected === id ? null : id);
+    };
+    const endPointer = (e) => {
+      if (e.type === "pointerup" && downBay && dragDist <= 6 && pointers.size === 1 && bayAt(e.clientX, e.clientY) === downBay) {
+        toggleBay(downBay);
+      }
+      downBay = null;
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) pinchStart = 0;
+      if (pointers.size === 0) vp.classList.remove("dragging");
+    };
+    vp.addEventListener("pointerup", endPointer);
+    vp.addEventListener("pointercancel", endPointer);
+    vp.addEventListener("contextmenu", (e) => e.preventDefault());
+    vp.addEventListener("wheel", (e) => { e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+    // Keyboard activation (Enter / Space on a focused bay) arrives as a click with detail 0.
+    world.addEventListener("click", (e) => {
+      const bay = e.target.closest(".bay");
+      if (bay && e.detail === 0) toggleBay(bay);
+    });
+    document.querySelectorAll(".views [data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+    $("zoomIn").onclick = () => zoomBy(1.25);
+    $("zoomOut").onclick = () => zoomBy(0.8);
+    window.addEventListener("keydown", (e) => {
+      if (e.target.closest && e.target.closest("input, textarea")) return;
+      const k = e.key;
+      if (k === "ArrowLeft") { cam.yaw -= 8; } else if (k === "ArrowRight") { cam.yaw += 8; }
+      else if (k === "ArrowUp") { cam.pitch = clamp(cam.pitch - 6, 0, 78); } else if (k === "ArrowDown") { cam.pitch = clamp(cam.pitch + 6, 0, 78); }
+      else if (k === "+" || k === "=") { zoomBy(1.2); return; } else if (k === "-") { zoomBy(0.83); return; }
+      else if (k === "Escape") { selectBay(null); return; }
+      else return;
+      e.preventDefault();
+      markCustom();
+      applyCamera(true);
+    });
+    addEventListener("resize", () => {
+      computeFit();
+      if (currentView) Object.assign(cam, view(currentView));
+      applyCamera(false);
+    });
+
+    // ======================================================================
+    //  Status + data
+    // ======================================================================
+    function setStatus(kind, text) {
+      $("status").className = `panel status ${kind}`;
+      $("statusText").textContent = text;
+    }
+    function banner(text, cls = "") {
+      const b = $("banner");
+      b.textContent = text || "";
+      b.className = `hud panel banner ${cls} ${text ? "show" : ""}`;
+    }
+
+    let lastSig = "", timer = null, failures = 0;
+    const BACKOFF = [5000, 10000, 20000, 60000];
+
+    async function loadEvents() {
+      try {
+        const res = await fetch(`/api/events${q}${q ? "&" : "?"}limit=50`, { cache: "no-store" });
+        if (res.ok) { lastEvents = (await res.json()).events || []; renderDetail(); }
+      } catch { /* details just omit "since" */ }
+    }
+
+    async function poll() {
+      if (document.hidden) return;
+      clearTimeout(timer);
+      const ctrl = new AbortController();
+      const abort = setTimeout(() => ctrl.abort(), 4000);
+      try {
+        const res = await fetch(`/api/status${q}`, { cache: "no-store", signal: ctrl.signal });
+        if (!res.ok) throw new Error(String(res.status));
+        const d = await res.json();
+        failures = 0;
+        $("overlay").classList.toggle("show", !d.initialized);
+        if (!d.initialized) { setStatus("stale", "Waiting for controller"); }
+        else if (!d.online) { setStatus("stale", "Controller offline"); banner(`No update from the controller for ${Math.round(d.age_s / 60)} min. The model shows the last known state.`); }
+        else { setStatus("live", "Live"); banner(""); }
+        apply(d);
+        const sig = `${d.seq}|${(d.slots || []).map((s) => +s.occupied).join("")}`;
+        if (sig !== lastSig) { lastSig = sig; loadEvents(); }
+        timer = setTimeout(poll, 5000);
+      } catch {
+        const wait = BACKOFF[Math.min(failures++, BACKOFF.length - 1)];
+        setStatus("down", "Can't reach server");
+        banner(`Can't reach the server. Trying again in ${Math.round(wait / 1000)} s.`);
+        timer = setTimeout(poll, wait);
+      } finally {
+        clearTimeout(abort);
+      }
+    }
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && !DEMO) poll(); else clearTimeout(timer); });
+
+    // ======================================================================
+    //  Demo mode (?demo=1): simulated cars, clearly labelled
+    // ======================================================================
+    function startDemo() {
+      setStatus("stale", "Demo");
+      banner("Demo with simulated cars. This isn't live data.", "demo");
+      const total = Number(params.get("slots")) > 0 ? Math.min(16, Number(params.get("slots"))) : 4;
+      const now = () => Math.floor(Date.now() / 1000);
+      const s = {
+        initialized: true, online: true, total, free: 0, available: 0, in_transit: 0,
+        slots: Array.from({ length: total }, (_, i) => ({ id: i + 1, occupied: i % 3 !== 1 })),
+        entrance_gate: "closed", exit_gate: "closed", faults: []
+      };
+      const recount = () => {
+        s.free = s.slots.filter((x) => !x.occupied).length;
+        s.available = Math.max(0, s.free - s.in_transit);
+      };
+      const push = (type, slot) => lastEvents.unshift({ t: now(), type, slot });
+      const later = (ms, fn) => setTimeout(() => { fn(); recount(); apply({ ...s }); }, ms);
+      recount();
+      apply({ ...s }, { animate: false });
+      let busy = false;
+      setInterval(() => {
+        if (busy) return;
+        busy = true;
+        const free = s.slots.filter((x) => !x.occupied);
+        const taken = s.slots.filter((x) => x.occupied);
+        const arrive = free.length > 0 && (taken.length === 0 || Math.random() < 0.55);
+        if (arrive) {
+          const target = free[Math.floor(Math.random() * free.length)];
+          s.in_transit++; s.entrance_gate = "open"; recount(); apply({ ...s });
+          later(1800, () => { s.entrance_gate = "waiting_to_close"; });
+          later(3200, () => { s.entrance_gate = "closed"; s.in_transit--; target.occupied = true; push("slot_occupied", target.id); });
+        } else if (taken.length) {
+          const leaving = taken[Math.floor(Math.random() * taken.length)];
+          leaving.occupied = false; push("slot_freed", leaving.id); recount(); apply({ ...s });
+          later(1200, () => { s.exit_gate = "open"; });
+          later(2800, () => { s.exit_gate = "waiting_to_close"; });
+          later(4000, () => { s.exit_gate = "closed"; });
+        }
+        setTimeout(() => { busy = false; }, 4300);
+      }, 2600);
+    }
+
+    // ======================================================================
+    //  Boot
+    // ======================================================================
+    computeFit();
+    buildLot(4);
+    Object.assign(cam, view("overview"));
+    applyCamera(false);
+    selectBay(null);
+    if (DEMO) startDemo(); else poll();
+  })();
+  </script>
+</body>
+</html>

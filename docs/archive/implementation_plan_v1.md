@@ -1,3 +1,5 @@
+> **Archived.** This was the original v1 plan (AP fallback, local web server, mDNS). It does not describe the current system - see ../DESIGN.md.
+
 # ESP32 Smart Parking Monitoring System — Implementation Plan
 
 ## 1. Prompt Analysis & Requirements Summary

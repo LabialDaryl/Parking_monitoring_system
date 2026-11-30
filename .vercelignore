@@ -1,0 +1,6 @@
+# Firmware, tests and docs are not part of the web deployment
+SmartParkingMonitor/
+test/
+docs/
+platformio.ini
+.github/
