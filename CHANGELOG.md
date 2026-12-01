@@ -11,6 +11,12 @@
   - keyboard support and reduced-motion support
 - Built with CSS 3D transforms, with no library to download, so it runs on any phone.
 - Demo mode: `/3d.html?demo=1` (optionally `&slots=N`).
+- Vehicle route animations in the 3D view:
+  - admitted cars drive in through the entrance and wait on the lane
+  - they then park in the bay whose sensor confirms them
+  - departing cars reverse out and leave through the exit
+  - gate arms lift for passing cars, then return to the real gate state
+- Animation safeguards: at most 4 moving cars at once, nothing replayed on first load, and no motion when the viewer has reduced motion switched on.
 - `docs/PIN_CONFIGURATION.md`: full pin, wiring and power reference.
 
 ## 2.0.0 — 2026-11-30
